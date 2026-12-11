@@ -134,7 +134,8 @@ const server = http.createServer((req, res) => {
 
 server.on('upgrade', (req, socket) => {
   const key = req.headers['sec-websocket-key'];
-  if (!key || (req.headers.upgrade || '').toLowerCase() !== 'websocket') { socket.destroy(); return; }
+  log('upgrade host=' + req.headers.host + ' ip=' + (req.headers['x-forwarded-for'] || socket.remoteAddress));
+  if (!key || (req.headers.upgrade || '').toLowerCase() !== 'websocket') { socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); return; }
   const accept = crypto.createHash('sha1').update(key + GUID).digest('base64');
   socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
   socket.setNoDelay(true);
@@ -150,4 +151,14 @@ setInterval(() => {
   for (const room of rooms.values()) for (const c of room.players.values()) if (now - c.lastMsg > 30000) c.socket.destroy();
 }, 5000);
 
-server.listen(PORT, () => log('Taiman serveri :' + PORT));
+server.listen(PORT, '0.0.0.0', () => log('Taiman serveri :' + PORT));
+
+// Railway qayta ishga tushirganda SIGTERM yuboradi: ulanishlarni yopib, xatosiz chiqamiz (npm error chiqmaydi).
+function shutdown() {
+  log('SIGTERM: yopilmoqda');
+  for (const room of rooms.values()) for (const c of room.players.values()) { try { c.close(1001); } catch (e) {} }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 1500).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
