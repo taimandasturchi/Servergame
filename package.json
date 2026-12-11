@@ -1,0 +1,8 @@
+{
+  "name": "taiman-server",
+  "version": "1.0.0",
+  "description": "Taiman multiplayer serveri",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "engines": { "node": ">=18" }
+}
