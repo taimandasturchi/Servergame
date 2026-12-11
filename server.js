@@ -19,7 +19,7 @@ class Client {
     this.socket = socket; this.buf = Buffer.alloc(0);
     this.room = null; this.id = -1; this.name = ''; this.char = '';
     this.alive = true; this.lastMsg = Date.now(); this.lastState = 0; this.lastHit = 0; this.lastChat = 0;
-    this.frag = null;
+    this.frag = null; this.voiceSec = 0; this.voiceCnt = 0;
   }
   send(obj) { this.sendFrame(0x1, Buffer.from(JSON.stringify(obj))); }
   sendFrame(op, payload) {
@@ -83,6 +83,16 @@ function onMessage(c, text) {
   }
 }
 
+// Ovoz: mijoz binary kadr yuboradi (u-law 8 kHz). Biz oldiga yuboruvchi id sini qo'shib, xonadagi boshqalarga uzatamiz.
+function onBinary(c, buf) {
+  if (!c.room || buf.length === 0 || buf.length > 1024) return;
+  const sec = Math.floor(Date.now() / 1000);
+  if (sec !== c.voiceSec) { c.voiceSec = sec; c.voiceCnt = 0; }
+  if (++c.voiceCnt > 60) return;                              // sekundiga 60 ta kadrdan ko'p emas
+  const out = Buffer.concat([Buffer.from([c.id]), buf]);
+  for (const p of c.room.players.values()) if (p !== c) p.sendFrame(0x2, out);
+}
+
 function onClose(c) {
   if (!c.alive) return;
   c.alive = false;
@@ -118,8 +128,8 @@ function onData(c, chunk) {
     else if (op === 0x0 && c.frag) c.frag.parts.push(data);
     else continue;
     if (fin) {
-      const full = Buffer.concat(c.frag.parts); c.frag = null;
-      if (full.length <= MAX_PAYLOAD) onMessage(c, full.toString('utf8'));
+      const full = Buffer.concat(c.frag.parts), fop = c.frag.op; c.frag = null;
+      if (full.length <= MAX_PAYLOAD) { if (fop === 0x2) onBinary(c, full); else onMessage(c, full.toString('utf8')); }
     }
   }
 }
